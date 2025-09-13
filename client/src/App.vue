@@ -207,14 +207,13 @@
 </template>
 
 <script>
-import axios from 'axios';
 import BreathingExercise from './components/BreathingExercise.vue';
 import MindfulnessExercise from './components/MindfulnessExercise.vue';
 import StudyTips from './components/StudyTips.vue';
 import DecompressionZone from './components/DecompressionZone.vue';
 import SnakeGame from './components/SnakeGame.vue';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// 前端存储版本 - 无需后端API
 
 export default {
   name: 'App',
@@ -342,14 +341,32 @@ export default {
     async submitMood() {
       try {
         const userId = this.getUserId();
-        await axios.post(`${API_BASE}/mood/submit`, {
+        const today = new Date().toISOString().split('T')[0];
+        
+        // 保存到localStorage
+        const moodData = {
           user_id: userId,
+          date: today,
           emotion: this.selectedEmotion,
-          text: this.moodText
-        });
-
-        const feedback = await axios.get(`${API_BASE}/feedback/random`);
-        this.feedbackMessage = feedback.data.feedback;
+          text: this.moodText,
+          timestamp: new Date().toISOString()
+        };
+        
+        // 获取现有数据或初始化
+        const existingData = JSON.parse(localStorage.getItem('mood_records') || '[]');
+        existingData.push(moodData);
+        localStorage.setItem('mood_records', JSON.stringify(existingData));
+        
+        // 显示随机反馈
+        const feedbackQuotes = [
+          "今天也要对自己温柔一点哦 💙",
+          "你已经做得很棒了，给自己一点鼓励吧 🌟",
+          "每一个今天都是新的开始，加油！ ✨",
+          "情绪就像天气，阴天过后总会放晴 ☀️",
+          "照顾好自己是最重要的事 💪",
+          "慢慢来，一切都会好起来的 🌈"
+        ];
+        this.feedbackMessage = feedbackQuotes[Math.floor(Math.random() * feedbackQuotes.length)];
         this.showFeedback = true;
         
         this.selectedEmotion = null;
@@ -361,17 +378,42 @@ export default {
     },
     async loadMoodTrend() {
       try {
-        const userId = this.getUserId();
-        const response = await axios.get(`${API_BASE}/mood/trend?user_id=${userId}`);
-        this.moodTrend = response.data;
+        // 从localStorage加载数据
+        const moodRecords = JSON.parse(localStorage.getItem('mood_records') || '[]');
+        
+        // 处理情绪趋势数据
+        const emotionValues = {
+          "😀": 2, "😐": 1, "😟": -1, "😞": -1, "😡": -2, "😔": -2
+        };
+        
+        // 按日期分组并计算分数
+        const trendByDate = {};
+        moodRecords.forEach(record => {
+          if (!trendByDate[record.date]) {
+            trendByDate[record.date] = {
+              date: record.date,
+              totalScore: 0,
+              records: []
+            };
+          }
+          const score = emotionValues[record.emotion] || 0;
+          trendByDate[record.date].totalScore += score;
+          trendByDate[record.date].records.push({
+            emotion: record.emotion,
+            text: record.text,
+            timestamp: record.timestamp
+          });
+        });
+        
+        this.moodTrend = Object.values(trendByDate);
         
         // 处理日历数据
-        this.processCalendarData(response.data);
+        this.processCalendarData(this.moodTrend);
         
         this.currentPage = 'profile';
       } catch (error) {
         console.error('加载情绪趋势失败:', error);
-        this.moodTrend = []; // 确保失败时设置为空数组
+        this.moodTrend = [];
         this.currentPage = 'profile';
       }
     },
